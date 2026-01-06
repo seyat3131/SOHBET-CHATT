@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BYN Academy Chat</title>
+    <style>
+        :root { --bg-color: #050a12; --container-bg: #101827; --accent-color: #3b82f6; --text-color: #ffffff; --gray-text: #94a3b8; }
+        body { font-family: sans-serif; background-color: var(--bg-color); color: var(--text-color); margin: 0; overflow-x: hidden; }
+        #login-screen { position: fixed; inset: 0; background: var(--bg-color); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 1000; }
+        input { background: #1e293b; border: 1px solid #334155; padding: 12px; border-radius: 8px; color: white; margin-bottom: 10px; width: 80%; }
+        button { background: var(--accent-color); border: none; padding: 10px 20px; border-radius: 8px; color: white; cursor: pointer; }
+        .app-container { max-width: 500px; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; }
+        .header { padding: 15px; font-weight: bold; border-bottom: 1px solid #1e293b; display: flex; justify-content: space-between; align-items: center; background: var(--container-bg); }
+        .group-list { flex: 1; padding: 10px; }
+        .group-item { display: flex; align-items: center; padding: 15px; border-radius: 12px; margin-bottom: 10px; background: var(--container-bg); cursor: pointer; }
+        .group-icon { width: 50px; height: 50px; border-radius: 50%; margin-right: 15px; border: 2px solid gold; }
+        #chat-screen { display: none; position: fixed; inset: 0; background: url('https://w0.peakpx.com/wallpaper/435/651/HD-wallpaper-snowflake-dark-background-patterns.jpg') center/cover; flex-direction: column; z-index: 500; }
+        .chat-messages { flex: 1; padding: 20px; overflow-y: auto; background: rgba(0,0,0,0.7); display: flex; flex-direction: column; }
+        .msg-bubble { padding: 10px 15px; border-radius: 18px; margin-bottom: 5px; display: inline-block; max-width: 80%; word-wrap: break-word; }
+        .my-msg { align-self: flex-end; background: #2563eb; }
+        .other-msg { align-self: flex-start; background: #334155; }
+        .bottom-nav { height: 60px; background: var(--bg-color); display: flex; justify-content: space-around; align-items: center; border-top: 1px solid #1e293b; }
+        #admin-panel { display: none; background: #450a0a; padding: 20px; position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); border-radius: 20px; z-index: 2000; border: 2px solid red; }
+        #search-screen { display: none; padding: 20px; text-align: center; }
+    </style>
+</head>
+<body onclick="checkAdminClick()">
+
+    <div id="login-screen">
+        <h2>BYN ACADEMY</h2>
+        <input type="text" id="username-input" placeholder="Kullanıcı adın...">
+        <button onclick="login()">Sohbete Başla</button>
+    </div>
+
+    <div class="app-container">
+        <div class="header">
+            <span>Instagram Style</span>
+            <span id="user-tag" style="font-size: 0.8rem; color: var(--accent-color);"></span>
+        </div>
+
+        <div id="group-tab" class="group-list">
+            <div class="group-item" onclick="openChat()">
+                <img src="https://i.ibb.co/L6V2N5G/logo.png" class="group-icon">
+                <div>
+                    <strong>BYN ACADEMY</strong><br>
+                    <small style="color: var(--gray-text)">Sohbeti açmak için tıkla</small>
+                </div>
+            </div>
+        </div>
+
+        <div id="search-screen">
+            <input type="text" placeholder="Kullanıcı ara...">
+            <div style="background:#000; height:200px; border-radius:15px; margin-top:20px; display:flex; align-items:center; justify-content:center;">
+                <p>Oyun Alanı 🎮 (Ses Sabit)</p>
+            </div>
+        </div>
+
+        <div class="bottom-nav">
+            <button onclick="showTab('group')">🏠</button>
+            <button onclick="showTab('search')">🔍</button>
+        </div>
+    </div>
+
+    <div id="chat-screen">
+        <div class="header">
+            <button onclick="closeChat()">←</button>
+            <span>BYN ACADEMY</span>
+            <span>📞</span>
+        </div>
+        <div class="chat-messages" id="chat-box"></div>
+        <div style="padding: 10px; display: flex; background: #101827;">
+            <input type="text" id="msg-input" style="flex:1; margin-bottom:0;" placeholder="Mesaj yaz...">
+            <button onclick="sendMessage()" style="margin-left:5px;">Gönder</button>
+        </div>
+    </div>
+
+    <div id="admin-panel">
+        <h3>Gizli Admin Paneli</h3>
+        <button onclick="alert('Grup yetkileri ayarlandı.')">Grup Yönet</button>
+        <button onclick="location.reload()">Kapat</button>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.0.0/firebase-database-compat.js"></script>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDi7VEzacFIFk_rCvOLxfGk0w9-rVX7oAE",
+            authDomain: "sohbet-chat-6fbf0.firebaseapp.com",
+            databaseURL: "https://sohbet-chat-6fbf0-default-rtdb.firebaseio.com",
+            projectId: "sohbet-chat-6fbf0",
+            storageBucket: "sohbet-chat-6fbf0.firebasestorage.app",
+            messagingSenderId: "121742743968",
+            appId: "1:121742743968:web:763a90d76ceeeba8cbacc5"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        let currentUser = "";
+        let clicks = 0;
+
+        function login() {
+            const name = document.getElementById('username-input').value;
+            if(name) {
+                currentUser = name;
+                document.getElementById('user-tag').innerText = "@" + name;
+                document.getElementById('login-screen').style.display = 'none';
+            }
+        }
+
+        function showTab(t) {
+            document.getElementById('group-tab').style.display = t === 'group' ? 'block' : 'none';
+            document.getElementById('search-screen').style.display = t === 'search' ? 'block' : 'none';
+        }
+
+        function openChat() { document.getElementById('chat-screen').style.display = 'flex'; }
+        function closeChat() { document.getElementById('chat-screen').style.display = 'none'; }
+
+        function sendMessage() {
+            const val = document.getElementById('msg-input').value;
+            if(val) {
+                db.ref('messages').push().set({
+                    user: currentUser,
+                    text: val,
+                    time: Date.now()
+                });
+                document.getElementById('msg-input').value = "";
+            }
+        }
+
+        // Mesajları Dinle
+        db.ref('messages').limitToLast(50).on('child_added', (snap) => {
+            const m = snap.val();
+            const box = document.getElementById('chat-box');
+            const type = m.user === currentUser ? 'my-msg' : 'other-msg';
+            box.innerHTML += `<div class="msg-bubble ${type}">
+                <small style="font-size:0.6rem; opacity:0.7">${m.user}</small><br>${m.text}
+            </div>`;
+            box.scrollTop = box.scrollHeight;
+        });
+
+        function checkAdminClick() {
+            clicks++;
+            if(clicks >= 30) {
+                document.getElementById('admin-panel').style.display = 'block';
+                clicks = 0;
+            }
+        }
+    </script>
+</body>
+</html>
